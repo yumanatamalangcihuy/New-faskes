@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102a43">
+  <title>WebGIS Persebaran Fasilitas Kesehatan</title>
+
+  <!-- LEAFLET: library peta interaktif. CSS harus dimuat sebelum style.css milik kita. -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- HEADER: identitas aplikasi dan tombol untuk memasukkan/mengekspor data. -->
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Beranda WebGIS Fasilitas Kesehatan">
+      <span class="brand-mark" aria-hidden="true">✚</span>
+      <span class="brand-copy">
+        <strong>PERSEBARAN<span>FASKES</span></strong>
+        <small>WebGIS Persebaran Fasilitas Kesehatan</small>
+      </span>
+    </a>
+  </header>
+
+  <main class="page-shell">
+    <!-- JUDUL + RINGKASAN: angka diperbarui oleh JavaScript sesuai filter aktif. -->
+    <section class="intro-row">
+      <div>
+        <p class="eyebrow">DASHBOARD SPASIAL</p>
+        <h1>Persebaran Fasilitas Kesehatan</h1>
+        <p class="intro-copy">Jelajahi lokasi, cari fasilitas, dan saring data berdasarkan jenis maupun wilayah.</p>
+      </div>
+      <div id="dataBadge" class="data-badge"><span class="status-dot"></span><span id="dataSourceText">Menyiapkan data…</span></div>
+    </section>
+
+    <!-- KARTU STATISTIK INTERAKTIF: nilainya dihitung ulang setelah filter berubah. -->
+    <section class="stats-grid" aria-label="Ringkasan data terfilter">
+      <article class="stat-card stat-total">
+        <div class="stat-icon" aria-hidden="true">⌖</div>
+        <div><p>Fitur ditampilkan</p><strong id="statTotal">—</strong><small>sesuai filter aktif</small></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon icon-teal" aria-hidden="true">●</div>
+        <div><p>Fitur titik</p><strong id="statPoints">—</strong><small>geometri Point</small></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon icon-violet" aria-hidden="true">▦</div>
+        <div><p>Jenis fasilitas</p><strong id="statTypes">—</strong><small>kategori berbeda</small></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-icon icon-amber" aria-hidden="true">⌂</div>
+        <div><p>Wilayah terdata</p><strong id="statDistricts">—</strong><small>kecamatan/area berbeda</small></div>
+      </article>
+    </section>
+
+    <!-- AREA UTAMA: panel filter/daftar di kiri, peta Leaflet di kanan. -->
+    <section class="workspace">
+      <aside class="side-panel" aria-label="Pencarian dan daftar fasilitas">
+        <div class="panel-heading">
+          <div><p class="eyebrow">DATA FASILITAS</p><h2>Jelajahi data</h2></div>
+          <span id="resultCount" class="count-pill">0</span>
+        </div>
+
+        <!-- KOLOM INTERAKTIF 1: pencarian teks. Handler berada di js/app.js pada bagian EVENTS. -->
+        <label class="field-label" for="searchInput">Cari fasilitas</label>
+        <div class="search-wrap">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="Nama, alamat, jenis…" autocomplete="off">
+          <button id="clearSearchBtn" class="clear-search" type="button" aria-label="Bersihkan pencarian" title="Bersihkan pencarian">×</button>
+        </div>
+
+        <!-- KOLOM INTERAKTIF 2: pilihan jenis diisi otomatis dari atribut GeoJSON. -->
+        <label class="field-label" for="typeFilter">Jenis fasilitas</label>
+        <select id="typeFilter" class="filter-select"><option value="">Semua jenis</option></select>
+
+        <!-- KOLOM INTERAKTIF 3: wilayah diisi otomatis dari atribut GeoJSON. -->
+        <label class="field-label" for="districtFilter">Kecamatan / wilayah</label>
+        <select id="districtFilter" class="filter-select"><option value="">Semua wilayah</option></select>
+
+        <div class="list-toolbar">
+          <span>Daftar lokasi</span>
+          <!-- Menghapus seluruh filter tanpa menghapus data. -->
+          <button id="resetBtn" class="text-button" type="button">Reset filter</button>
+        </div>
+
+        <!-- DAFTAR INTERAKTIF: dibuat ulang oleh renderFacilityList() pada js/app.js. -->
+        <div id="facilityList" class="facility-list" aria-live="polite">
+          <div class="empty-state"><span>⌖</span><p>Memuat data fasilitas…</p></div>
+        </div>
+        <div class="side-footer"><span class="status-dot"></span><span id="listFooterText">Data siap dimuat</span></div>
+      </aside>
+
+      <section class="map-panel" aria-label="Peta persebaran fasilitas kesehatan">
+        <div class="map-toolbar">
+          <div class="map-title"><span class="live-dot"></span><div><strong>Peta persebaran</strong><small>Klik titik atau daftar untuk membuka atribut di panel kanan</small></div></div>
+          <div class="map-actions">
+            <!-- Tombol interaktif: zoom ke seluruh hasil yang sedang difilter. -->
+            <button id="fitBtn" class="map-action" type="button" title="Tampilkan seluruh hasil pada peta"><span aria-hidden="true">⛶</span><span class="action-label">Lihat semua</span></button>
+            <!-- Tombol interaktif: meminta izin lokasi browser dan memusatkan peta ke posisi pengguna. -->
+            <button id="locateBtn" class="map-action" type="button" title="Gunakan lokasi perangkat"><span aria-hidden="true">◎</span><span class="action-label">Lokasi saya</span></button>
+          </div>
+        </div>
+
+        <!-- DIV INI ADALAH WADAH PETA LEAFLET. Tinggi peta diatur pada css/style.css. -->
+        <div id="map" role="application" aria-label="Peta interaktif"></div>
+
+        <!-- LEGENDA: warna marker mengikuti jenis fasilitas yang dikenali dari properti GeoJSON. -->
+        <div class="map-bottom">
+          <div id="mapLegend" class="legend" aria-label="Legenda jenis fasilitas"></div>
+          <div class="map-credit">Atribusi peta dasar ditampilkan di pojok kanan bawah peta.</div>
+        </div>
+        <div id="messageBar" class="message-bar" role="status" aria-live="polite">Memuat peta…</div>
+      </section>
+
+      <!-- PANEL ATRIBUT KANAN: diisi openDetail() di js/app.js saat titik persebaran diklik. -->
+      <aside id="detailPanel" class="detail-panel" aria-label="Atribut fasilitas terpilih" aria-hidden="true">
+        <div class="detail-inner">
+          <div class="detail-toolbar">
+            <div><p class="eyebrow">ATRIBUT DATA</p><h2>Detail fasilitas</h2></div>
+            <button id="detailClose" class="detail-close" type="button" aria-label="Tutup panel atribut" title="Tutup (Esc)">×</button>
+          </div>
+          <div id="detailBody" class="detail-body"></div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ============ DASHBOARD KELOMPOK PENYUSUN ============
+         CARA MENGEDIT: ganti teks nama/NIM/peran, dan ganti foto dengan menaruh
+         file di folder img/ lalu sesuaikan nama file pada atribut src="img/...".
+         Jika foto belum ada, kartu menampilkan huruf inisial dari data-initial. -->
+    <section class="team" aria-label="Kelompok penyusun">
+      <div class="team-head">
+        <p class="eyebrow">KELOMPOK PENYUSUN</p>
+        <h2>KELOMPOK 3</h2>
+        <p class="intro-copy">Persebaran Fasilitas Kesehatan Kota Malang</p>
+      </div>
+
+      <!-- DOSEN -->
+      <div class="team-lecturer">
+        <article class="member-card lecturer">
+          <div class="avatar" data-initial="D"><img src="dosen.jpg" alt="Foto dosen" onerror="this.remove()"></div>
+          <h3 class="member-name">ADKHA YULIANANDA M.,S.T.,M.T.</h3>
+          <p class="member-role">Dosen Pengampu</p>
+          <p class="member-id">NIP.P. 1031700526</p>
+        </article>
+      </div>
+
+      <!-- MAHASISWA (4 orang) -->
+      <div class="team-students">
+        <article class="member-card">
+          <div class="avatar" data-initial="1"><img src="mahasiswa1.jpg" alt="Foto mahasiswa 1" onerror="this.remove()"></div>
+          <h3 class="member-name">KENNARD FREDERIKO DANIEL</h3>
+          <p class="member-role">Mahasiswa</p>
+          <p class="member-id">2325014</p>
+        </article>
+        <article class="member-card">
+          <div class="avatar" data-initial="2"><img src="mahasiswa2.jpg" alt="Foto mahasiswa 2" onerror="this.remove()"></div>
+          <h3 class="member-name">IRA TRI AYU WULANDARI</h3>
+          <p class="member-role">Mahasiswa</p>
+          <p class="member-id">2325021</p>
+        </article>
+        <article class="member-card">
+          <div class="avatar" data-initial="3"><img src="mahasiswa3.jpg" alt="Foto mahasiswa 3" onerror="this.remove()"></div>
+          <h3 class="member-name">YUMANATA PRIYA INDRA PRATAMA</h3>
+          <p class="member-role">Mahasiswa</p>
+          <p class="member-id">2325023</p>
+        </article>
+        <article class="member-card">
+          <div class="avatar" data-initial="4"><img src="mahasiswa4.jpg" alt="Foto mahasiswa 4" onerror="this.remove()"></div>
+          <h3 class="member-name">ABDY RIFZA AZHARY</h3>
+          <p class="member-role">Mahasiswa</p>
+          <p class="member-id">2325034</p>
+        </article>
+      </div>
+    </section>
+
+    <footer class="page-footer"><span>SEHATMAP · WebGIS fasilitas kesehatan</span><span>HTML · CSS · JavaScript · Leaflet · GeoJSON</span></footer>
+  </main>
+
+  <!-- LEAFLET JS harus dimuat sebelum app.js agar objek L tersedia. -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <!-- Salinan data untuk mode file:// (dipakai hanya jika fetch ke folder data/ gagal). -->
+  <script src="js/data-fallback.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
